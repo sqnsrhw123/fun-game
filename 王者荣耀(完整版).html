@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>王者荣耀小游戏</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#0a1428;color:#fff;font-family:sans-serif;overflow:hidden;height:100vh;}
+#game{width:100%;height:100%;position:relative;}
+#hero{position:absolute;width:30px;height:30px;background:linear-gradient(45deg,#ff8800,#ff5500);border-radius:50%;border:2px solid #fff;z-index:10;}
+.enemy{position:absolute;width:25px;height:25px;background:linear-gradient(45deg,#ff3333,#cc0000);border-radius:50%;border:2px solid #ffcc00;}
+.bullet{position:absolute;width:8px;height:8px;background:#ffff00;border-radius:50%;}
+#ui{position:absolute;top:10px;left:10px;z-index:100;font-size:14px;}
+#controls{position:absolute;bottom:20px;width:100%;display:flex;justify-content:space-between;padding:0 20px;}
+#joystick{width:120px;height:120px;background:rgba(255,255,255,0.1);border-radius:50%;border:2px solid rgba(255,255,255,0.3);position:relative;}
+#joystick-handle{width:50px;height:50px;background:rgba(255,255,255,0.8);border-radius:50%;position:absolute;top:35px;left:35px;}
+#attack{width:80px;height:80px;background:rgba(255,80,80,0.7);border-radius:50%;border:3px solid #fff;color:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;}
+#start-screen,#game-over{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.9);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:200;}
+#start-screen h1{color:#ffcc00;margin-bottom:20px;font-size:28px;}
+#start-screen button,#game-over button{padding:12px 24px;background:#ff8800;border:none;border-radius:8px;color:#fff;font-size:18px;margin:10px;}
+#game-over{display:none;}
+#game-over h2{color:#ff3333;margin-bottom:20px;}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="ui">分数: <span id="score">0</span> | 生命: <span id="health">100</span></div>
+  <div id="hero"></div>
+  <div id="controls">
+    <div id="joystick"><div id="joystick-handle"></div></div>
+    <div id="attack">攻击</div>
+  </div>
+</div>
+
+<div id="start-screen">
+  <h1>王者荣耀小游戏</h1>
+  <p>消灭所有敌人！</p>
+  <button onclick="startGame()">开始游戏</button>
+</div>
+
+<div id="game-over">
+  <h2>游戏结束</h2>
+  <p>最终得分: <span id="final-score">0</span></p>
+  <button onclick="restartGame()">重新开始</button>
+</div>
+
+<script>
+let score=0,health=100,gameRunning=false,hero={x:150,y:300},joystick={x:0,y:0};
+const enemies=[],bullets=[],game=document.getElementById('game');
+
+function startGame(){
+  document.getElementById('start-screen').style.display='none';
+  gameRunning=true; score=0; health=100;
+  updateUI();
+  hero.x=window.innerWidth/2; hero.y=window.innerHeight/2;
+  updateHero();
+  gameLoop();
+  spawnEnemies();
+}
+
+function restartGame(){
+  document.getElementById('game-over').style.display='none';
+  enemies.length=0; bullets.length=0;
+  startGame();
+}
+
+function updateUI(){
+  document.getElementById('score').textContent=score;
+  document.getElementById('health').textContent=health;
+}
+
+function updateHero(){
+  const heroEl=document.getElementById('hero');
+  heroEl.style.left=hero.x-15+'px';
+  heroEl.style.top=hero.y-15+'px';
+}
+
+function spawnEnemies(){
+  if(!gameRunning) return;
+  const enemy=document.createElement('div');
+  enemy.className='enemy';
+  const side=Math.floor(Math.random()*4);
+  let x,y;
+  if(side===0){x=Math.random()*window.innerWidth;y=-20;}
+  else if(side===1){x=window.innerWidth+20;y=Math.random()*window.innerHeight;}
+  else if(side===2){x=Math.random()*window.innerWidth;y=window.innerHeight+20;}
+  else{x=-20;y=Math.random()*window.innerHeight;}
+  enemy.style.left=x+'px';
+  enemy.style.top=y+'px';
+  game.appendChild(enemy);
+  enemies.push({el:enemy,x,y,hp:20});
+  setTimeout(spawnEnemies,1000+Math.random()*1000);
+}
+
+function shoot(){
+  if(!gameRunning) return;
+  const bullet=document.createElement('div');
+  bullet.className='bullet';
+  bullet.style.left=hero.x+'px';
+  bullet.style.top=hero.y+'px';
+  game.appendChild(bullet);
+  const angle=Math.atan2(joystick.y,joystick.x);
+  bullets.push({el:bullet,x:hero.x,y:hero.y,vx:Math.cos(angle)*8,vy:Math.sin(angle)*8});
+}
+
+function gameLoop(){
+  if(!gameRunning) return;
+  
+  if(joystick.x!==0||joystick.y!==0){
+    hero.x+=joystick.x*5;
+    hero.y+=joystick.y*5;
+    hero.x=Math.max(15,Math.min(window.innerWidth-15,hero.x));
+    hero.y=Math.max(15,Math.min(window.innerHeight-15,hero.y));
+    updateHero();
+  }
+  
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];
+    b.x+=b.vx; b.y+=b.vy;
+    if(b.x<0||b.x>window.innerWidth||b.y<0||b.y>window.innerHeight){
+      b.el.remove(); bullets.splice(i,1); continue;
+    }
+    b.el.style.left=b.x+'px'; b.el.style.top=b.y+'px';
+    
+    for(let j=enemies.length-1;j>=0;j--){
+      const e=enemies[j];
+      const dx=b.x-e.x, dy=b.y-e.y, dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist<20){
+        e.hp-=10;
+        b.el.remove(); bullets.splice(i,1);
+        if(e.hp<=0){
+          e.el.remove(); enemies.splice(j,1); score+=10; updateUI();
+        }
+        break;
+      }
+    }
+  }
+  
+  for(let i=enemies.length-1;i>=0;i--){
+    const e=enemies[i];
+    const dx=hero.x-e.x, dy=hero.y-e.y, dist=Math.sqrt(dx*dx+dy*dy);
+    const speed=1.5;
+    e.x+=(dx/dist)*speed;
+    e.y+=(dy/dist)*speed;
+    e.el.style.left=e.x+'px';
+    e.el.style.top=e.y+'px';
+    
+    if(dist<25){
+      health-=0.5; updateUI();
+      if(health<=0){
+        gameOver(); return;
+      }
+    }
+  }
+  
+  requestAnimationFrame(gameLoop);
+}
+
+function gameOver(){
+  gameRunning=false;
+  document.getElementById('final-score').textContent=score;
+  document.getElementById('game-over').style.display='flex';
+}
+
+document.getElementById('attack').addEventListener('touchstart',()=>shoot());
+
+const joystickEl=document.getElementById('joystick'),handle=document.getElementById('joystick-handle');
+let touchId=null;
+joystickEl.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  if(!touchId){
+    const touch=e.touches[0];
+    touchId=touch.identifier;
+    updateJoystick(touch.clientX,touch.clientY);
+  }
+});
+joystickEl.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  if(touchId!==null){
+    for(let touch of e.touches){
+      if(touch.identifier===touchId){
+        updateJoystick(touch.clientX,touch.clientY);
+        break;
+      }
+    }
+  }
+});
+joystickEl.addEventListener('touchend',e=>{
+  e.preventDefault();
+  for(let touch of e.changedTouches){
+    if(touch.identifier===touchId){
+      touchId=null;
+      joystick.x=joystick.y=0;
+      handle.style.transform='translate(0,0)';
+      break;
+    }
+  }
+});
+
+function updateJoystick(clientX,clientY){
+  const rect=joystickEl.getBoundingClientRect();
+  const centerX=rect.left+60,centerY=rect.top+60;
+  const x=clientX-centerX,y=clientY-centerY;
+  const dist=Math.sqrt(x*x+y*y);
+  const max=40;
+  if(dist>max){
+    const angle=Math.atan2(y,x);
+    const limitedX=Math.cos(angle)*max;
+    const limitedY=Math.sin(angle)*max;
+    handle.style.transform=`translate(${limitedX}px,${limitedY}px)`;
+    joystick.x=limitedX/max;
+    joystick.y=limitedY/max;
+  }else{
+    handle.style.transform=`translate(${x}px,${y}px)`;
+    joystick.x=x/max;
+    joystick.y=y/max;
+  }
+}
+</script>
+</body>
+</html>

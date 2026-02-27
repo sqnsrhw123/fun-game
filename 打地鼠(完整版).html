@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>打地鼠</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; }
+        body { font-family: 'Arial Rounded MT Bold', Arial, sans-serif; background: linear-gradient(135deg, #87CEEB, #98FB98); display: flex; flex-direction: column; align-items: center; padding: 20px; min-height: 100vh; }
+        h1 { color: #FF4500; margin: 10px 0 20px; font-size: 2em; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); text-align: center; }
+        .game-info { display: flex; justify-content: space-between; width: 90%; max-width: 400px; background: rgba(255,255,255,0.9); padding: 15px; border-radius: 15px; margin-bottom: 20px; font-size: 1.2em; font-weight: bold; box-shadow: 0 5px 15px rgba(0,0,0,0.1); border: 3px solid #FF8C00; }
+        #gameBoard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; width: 90%; max-width: 400px; }
+        .hole { aspect-ratio: 1/1; background: radial-gradient(circle at 30% 30%, #8B4513, #5D2906); border-radius: 50%; position: relative; overflow: hidden; box-shadow: inset 0 8px 15px rgba(0,0,0,0.7), 0 5px 10px rgba(0,0,0,0.3); border: 4px solid #5D2906; }
+        .mole { width: 85%; height: 85%; background: linear-gradient(145deg, #FF6347, #FF4500); border-radius: 50% 50% 40% 40%; position: absolute; bottom: -100%; left: 7.5%; transition: bottom 0.25s cubic-bezier(0.68, -0.55, 0.265, 1.55); cursor: pointer; border: 5px solid #FF8C00; box-shadow: 0 10px 20px rgba(0,0,0,0.4), inset 0 -5px 10px rgba(0,0,0,0.2); }
+        .mole::before, .mole::after { content: ''; position: absolute; background: #FFD700; border-radius: 50%; }
+        .mole::before { width: 25px; height: 25px; top: 20px; left: 25px; }
+        .mole::after { width: 25px; height: 25px; top: 20px; right: 25px; }
+        .mole.up { bottom: 5%; animation: wobble 0.5s ease-in-out; }
+        @keyframes wobble {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .controls { margin-top: 25px; display: flex; gap: 20px; }
+        button { padding: 15px 30px; font-size: 1.1em; border: none; border-radius: 12px; background: linear-gradient(to bottom, #4CAF50, #2E7D32); color: white; cursor: pointer; font-weight: bold; box-shadow: 0 6px 0 #1B5E20, 0 8px 15px rgba(0,0,0,0.2); transition: all 0.1s; }
+        button:active { transform: translateY(4px); box-shadow: 0 2px 0 #1B5E20, 0 4px 8px rgba(0,0,0,0.2); }
+        button:disabled { background: linear-gradient(to bottom, #ccc, #999); box-shadow: 0 6px 0 #666, 0 8px 15px rgba(0,0,0,0.1); }
+        .score-effect { position: absolute; color: #FFD700; font-size: 1.5em; font-weight: bold; pointer-events: none; animation: floatUp 1s ease-out forwards; }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-50px); }
+        }
+        @media (max-width: 480px) { 
+            #gameBoard { gap: 12px; } 
+            .game-info { font-size: 1.1em; padding: 12px; } 
+            h1 { font-size: 1.7em; }
+        }
+    </style>
+</head>
+<body>
+    <h1>🐭 打地鼠游戏 🐭</h1>
+    <div class="game-info">
+        <div>得分: <span id="score">0</span></div>
+        <div>时间: <span id="time">30</span>秒</div>
+    </div>
+    <div id="gameBoard"></div>
+    <div class="controls">
+        <button id="startBtn">开始游戏</button>
+        <button id="resetBtn">重新开始</button>
+    </div>
+
+    <script>
+        const gameBoard = document.getElementById('gameBoard');
+        const scoreDisplay = document.getElementById('score');
+        const timeDisplay = document.getElementById('time');
+        const startBtn = document.getElementById('startBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        
+        let score = 0, timeLeft = 30, gameActive = false, gameTimer, moleTimer;
+        const holes = [];
+        
+        // 创建9个洞
+        for(let i=0; i<9; i++) {
+            const hole = document.createElement('div');
+            hole.className = 'hole';
+            const mole = document.createElement('div');
+            mole.className = 'mole';
+            mole.dataset.index = i;
+            hole.appendChild(mole);
+            gameBoard.appendChild(hole);
+            holes.push({mole, isUp: false});
+            
+            // 绑定事件
+            mole.addEventListener('click', () => hitMole(i));
+            mole.addEventListener('touchstart', (e) => { e.preventDefault(); hitMole(i); });
+        }
+        
+        function popRandomMole() {
+            if(!gameActive) return;
+            holes.forEach(h => { h.isUp = false; h.mole.classList.remove('up'); });
+            const idx = Math.floor(Math.random()*9);
+            holes[idx].isUp = true;
+            holes[idx].mole.classList.add('up');
+        }
+        
+        function hitMole(index) {
+            if(gameActive && holes[index].isUp) {
+                score++;
+                scoreDisplay.textContent = score;
+                
+                // 创建得分特效
+                const effect = document.createElement('div');
+                effect.className = 'score-effect';
+                effect.textContent = '+1';
+                effect.style.left = `${holes[index].mole.getBoundingClientRect().left + 20}px`;
+                effect.style.top = `${holes[index].mole.getBoundingClientRect().top}px`;
+                document.body.appendChild(effect);
+                setTimeout(() => effect.remove(), 1000);
+                
+                // 击打效果
+                holes[index].mole.style.background = 'linear-gradient(145deg, #FFD700, #FF8C00)';
+                setTimeout(() => {
+                    if(holes[index].isUp) {
+                        holes[index].mole.style.background = 'linear-gradient(145deg, #FF6347, #FF4500)';
+                    }
+                }, 200);
+                
+                holes[index].isUp = false;
+                holes[index].mole.classList.remove('up');
+            }
+        }
+        
+        function startGame() {
+            if(gameActive) return;
+            gameActive = true;
+            score = 0;
+            timeLeft = 30;
+            scoreDisplay.textContent = score;
+            timeDisplay.textContent = timeLeft;
+            startBtn.disabled = true;
+            
+            gameTimer = setInterval(() => {
+                timeLeft--;
+                timeDisplay.textContent = timeLeft;
+                if(timeLeft <= 0) endGame();
+            }, 1000);
+            
+            moleTimer = setInterval(popRandomMole, 700);
+            setTimeout(popRandomMole, 300);
+        }
+        
+        function endGame() {
+            gameActive = false;
+            clearInterval(gameTimer);
+            clearInterval(moleTimer);
+            startBtn.disabled = false;
+            holes.forEach(h => { h.isUp = false; h.mole.classList.remove('up'); });
+            
+            // 游戏结束特效
+            document.body.style.background = 'linear-gradient(135deg, #FF6347, #87CEEB)';
+            setTimeout(() => {
+                document.body.style.background = 'linear-gradient(135deg, #87CEEB, #98FB98)';
+            }, 500);
+            
+            setTimeout(() => {
+                alert(`游戏结束！\n你的得分是: ${score}\n${score > 20 ? '太厉害了！' : score > 10 ? '不错哦！' : '继续努力！'}`);
+            }, 300);
+        }
+        
+        function resetGame() {
+            endGame();
+            score = 0;
+            timeLeft = 30;
+            scoreDisplay.textContent = score;
+            timeDisplay.textContent = timeLeft;
+        }
+        
+        startBtn.addEventListener('click', startGame);
+        resetBtn.addEventListener('click', resetGame);
+        
+        // 初始显示一个地鼠预览
+        setTimeout(() => {
+            if(!gameActive) {
+                holes[4].mole.classList.add('up');
+                setTimeout(() => holes[4].mole.classList.remove('up'), 1000);
+            }
+        }, 500);
+    </script>
+</body>
+</html>

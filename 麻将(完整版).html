@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>麻将</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:sans-serif;background:#0a5c36;color:#fff;height:100vh;display:flex;flex-direction:column;padding:10px}
+.header{text-align:center;padding:10px 0;margin-bottom:10px}
+h1{font-size:1.4rem;color:#ffd700}
+.info{display:flex;justify-content:space-between;margin-bottom:10px;padding:10px;background:rgba(0,0,0,0.3);border-radius:8px}
+.info div{text-align:center}
+.deck-area{display:flex;justify-content:center;margin:15px 0}
+.deck,.discard{width:60px;height:80px;background:#8b4513;border-radius:5px;display:flex;justify-content:center;align-items:center;margin:0 15px}
+.discard{background:#f0f0f0;color:#333}
+.hand{background:rgba(255,255,255,0.1);border-radius:10px;padding:10px;margin:5px 0;min-height:100px}
+.tiles{display:flex;flex-wrap:wrap;justify-content:center}
+.tile{width:35px;height:50px;background:#fff;border-radius:4px;margin:2px;display:flex;justify-content:center;align-items:center;font-weight:bold;cursor:pointer}
+.tile.wan{color:#c00}
+.tile.tiao{color:#090}
+.tile.tong{color:#009}
+.tile.selected{transform:translateY(-8px);box-shadow:0 6px 12px rgba(0,0,0,0.4)}
+.controls{display:flex;justify-content:space-around;padding:10px;margin-top:10px}
+.btn{padding:12px 20px;border:none;border-radius:50px;background:#ff9800;color:#fff;font-weight:bold;cursor:pointer}
+.btn:disabled{background:#666;cursor:not-allowed}
+.message{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.9);padding:20px;border-radius:10px;text-align:center;display:none;border:2px solid #ffd700}
+</style>
+</head>
+<body>
+<div class="header"><h1>精简麻将</h1></div>
+<div class="info">
+<div>剩余: <span id="remaining">72</span></div>
+<div>回合: <span id="turn">玩家</span></div>
+<div>状态: <span id="status">游戏中</span></div>
+</div>
+<div class="hand">
+<div>电脑 (<span id="oppo-count">13</span>张)</div>
+<div class="tiles" id="opponent"></div>
+</div>
+<div class="deck-area">
+<div class="deck" id="deck">牌堆</div>
+<div class="discard" id="discard">弃牌</div>
+</div>
+<div class="hand">
+<div>玩家 (<span id="player-count">13</span>张)</div>
+<div class="tiles" id="player"></div>
+</div>
+<div class="controls">
+<button class="btn" id="draw">摸牌</button>
+<button class="btn" id="discard-btn" disabled>出牌</button>
+<button class="btn" id="reset">重玩</button>
+</div>
+<div class="message" id="message">
+<h2 id="msg-title"></h2>
+<p id="msg-text"></p>
+<button class="btn" id="close-msg">确定</button>
+</div>
+<script>
+const types=['万','条','筒'], nums=['一','二','三','四','五','六','七','八','九']
+let game={
+deck:[],player:[],opponent:[],discard:[],turn:'player',selected:null,ended:false
+}
+function init(){
+game.deck=[]
+for(let t of types) for(let n of nums) for(let i=0;i<4;i++) game.deck.push({type:t,num:n})
+shuffle(game.deck)
+game.player=game.deck.splice(0,13)
+game.opponent=game.deck.splice(0,13)
+game.discard=[]
+game.turn='player'
+game.selected=null
+game.ended=false
+sort(game.player)
+sort(game.opponent)
+update()
+}
+function shuffle(arr){
+for(let i=arr.length-1;i>0;i--){
+let j=Math.floor(Math.random()*(i+1));
+[arr[i],arr[j]]=[arr[j],arr[i]]
+}
+}
+function sort(hand){
+hand.sort((a,b)=>{
+let t={'万':0,'条':1,'筒':2}
+if(t[a.type]!=t[b.type]) return t[a.type]-t[b.type]
+return nums.indexOf(a.num)-nums.indexOf(b.num)
+})
+}
+function update(){
+document.getElementById('remaining').textContent=game.deck.length
+document.getElementById('turn').textContent=game.turn=='player'?'玩家':'电脑'
+document.getElementById('status').textContent=game.ended?'结束':'游戏中'
+document.getElementById('player-count').textContent=game.player.length
+document.getElementById('oppo-count').textContent=game.opponent.length
+let playerEl=document.getElementById('player')
+playerEl.innerHTML=''
+game.player.forEach((t,i)=>{
+let tile=document.createElement('div')
+tile.className=`tile ${t.type=='万'?'wan':t.type=='条'?'tiao':'tong'}`
+tile.textContent=`${t.num}${t.type}`
+if(i==game.selected) tile.classList.add('selected')
+tile.onclick=()=>select(i)
+playerEl.appendChild(tile)
+})
+let oppoEl=document.getElementById('opponent')
+oppoEl.innerHTML=''
+game.opponent.forEach(()=>{
+let tile=document.createElement('div')
+tile.className='tile'
+tile.textContent='🀫'
+tile.style.background='#8b4513'
+tile.style.color='#fff'
+oppoEl.appendChild(tile)
+})
+document.getElementById('deck').innerHTML=`牌堆<br>${game.deck.length}`
+let discardEl=document.getElementById('discard')
+if(game.discard.length>0){
+let last=game.discard[game.discard.length-1]
+discardEl.innerHTML=`${last.num}${last.type}<br>弃牌`
+discardEl.className=`discard ${last.type=='万'?'wan':last.type=='条'?'tiao':'tong'}`
+discardEl.style.color=last.type=='万'?'#c00':last.type=='条'?'#090':'#009'
+}else{
+discardEl.innerHTML='弃牌'
+discardEl.className='discard'
+discardEl.style.color='#333'
+}
+document.getElementById('draw').disabled=game.turn!='player'||game.ended
+document.getElementById('discard-btn').disabled=game.selected==null||game.turn!='player'||game.ended
+}
+function select(i){
+if(game.turn!='player'||game.ended) return
+game.selected=game.selected==i?null:i
+update()
+}
+function draw(){
+if(game.deck.length==0||game.turn!='player'||game.ended) return
+game.player.push(game.deck.shift())
+sort(game.player)
+if(checkWin(game.player)){
+showMsg('你赢了！','恭喜胡牌！')
+game.ended=true
+update()
+return
+}
+if(game.deck.length==0){
+showMsg('平局！','牌堆已空')
+game.ended=true
+update()
+return
+}
+update()
+setTimeout(aiTurn,500)
+}
+function discardTile(){
+if(game.selected==null||game.turn!='player'||game.ended) return
+game.discard.push(game.player.splice(game.selected,1)[0])
+game.selected=null
+update()
+setTimeout(aiTurn,500)
+}
+function aiTurn(){
+if(game.ended) return
+game.turn='opponent'
+update()
+setTimeout(()=>{
+if(game.deck.length==0){
+showMsg('平局！','牌堆已空')
+game.ended=true
+update()
+return
+}
+let tile=game.deck.shift()
+game.opponent.push(tile)
+sort(game.opponent)
+if(checkWin(game.opponent)){
+showMsg('电脑赢了！','电脑胡牌了')
+game.ended=true
+update()
+return
+}
+setTimeout(()=>{
+let idx=Math.floor(Math.random()*game.opponent.length)
+game.discard.push(game.opponent.splice(idx,1)[0])
+game.turn='player'
+if(game.deck.length==0){
+showMsg('平局！','牌堆已空')
+game.ended=true
+}
+update()
+},500)
+},800)
+}
+function checkWin(hand){
+if(hand.length!=14) return false
+let cnt={}
+hand.forEach(t=>{
+let k=`${t.type}${t.num}`
+cnt[k]=(cnt[k]||0)+1
+})
+for(let k in cnt) if(cnt[k]>=4) return true
+return false
+}
+function showMsg(title,text){
+document.getElementById('msg-title').textContent=title
+document.getElementById('msg-text').textContent=text
+document.getElementById('message').style.display='block'
+}
+function hideMsg(){
+document.getElementById('message').style.display='none'
+}
+document.getElementById('draw').onclick=draw
+document.getElementById('discard-btn').onclick=discardTile
+document.getElementById('reset').onclick=init
+document.getElementById('close-msg').onclick=hideMsg
+init()
+</script>
+</body>
+</html>
